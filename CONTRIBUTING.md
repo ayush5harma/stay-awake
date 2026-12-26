@@ -2,6 +2,8 @@
 
 Thanks for improving Stay Awake. Please keep changes small, explain changes to power-management behaviour clearly, and avoid committing generated app bundles or local logs.
 
+The [code of conduct](CODE_OF_CONDUCT.md) applies to issues and pull requests.
+
 ## Development
 
 Build into a scratch directory so development never alters an installed copy:

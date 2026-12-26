@@ -16,7 +16,7 @@
 
 <p align="center"><img src="docs/images/menu.png" width="600" alt="A clearly labelled sample menu-content preview showing that sleep is disabled and caffeinate is running."></p>
 
-Stay Awake is a small macOS menu-bar app that keeps a Mac awake during long-running local work. Click the cup to turn it on; click it again to restore normal sleep and lock behaviour.
+Stay Awake is a small macOS menu-bar app that keeps a Mac awake and unlocked during long-running local work, including with the lid closed. Click the cup to turn it on; click it again to restore normal sleep and lock behaviour. Right-click, Control-click, or Option-click it for a menu with the current state, the last error, and Quit.
 
 It supports macOS 13 and later and has no network access, analytics, or bundled dependencies.
 
@@ -38,34 +38,37 @@ cd stay-awake
 bash install.sh
 ```
 
-The installer builds `/Applications/Stay Awake.app` and registers a per-user LaunchAgent so the menu-bar item starts at login. It does not change power settings during installation.
+The installer builds `/Applications/Stay Awake.app` and loads a per-user LaunchAgent (`com.ayushsharma.stay-awake`) that starts the app at login and restarts it whenever it exits, including after Quit. It does not change power settings.
 
-Turning the app on needs administrator authorization for `pmset`. Without any further setup, macOS asks for your password each time. The optional, narrowly scoped [`sudoers/stay-awake.example`](sudoers/stay-awake.example) rule allows only these two commands without a password:
+### Optional: toggle without a password
+
+Changing `pmset` needs root, so by default macOS asks for an administrator password on every click. To skip that, run `sudo visudo -f /etc/sudoers.d/stay-awake` and add this line, with `<username>` replaced by your short username (`id -un`):
 
 ```text
-/usr/bin/pmset -a disablesleep 1
-/usr/bin/pmset -a disablesleep 0
+<username> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -a disablesleep 0
 ```
 
-Replace `<username>` in a scratch copy, validate it with `visudo`, then install it as described in that file. Review the rule before installing it.
+sudo matches the arguments verbatim, so only those two commands are allowed. The rule applies to your user, not to this app: any process running as you can then disable or re-enable sleep without a password. [`sudoers/stay-awake.example`](sudoers/stay-awake.example) has the same rule with notes. `sudo rm /etc/sudoers.d/stay-awake` removes it.
 
-To remove the app and its LaunchAgent:
+### Uninstall
 
 ```sh
 bash install.sh --uninstall
 ```
 
-Uninstall clears `pmset`'s `SleepDisabled` value if it is set, removes the app and LaunchAgent, and leaves any sudoers file for you to remove separately.
+This clears `SleepDisabled` if it is set (asking for your password if there is no rule), then removes the LaunchAgent and the app. Pass the same `APP_DIR` if you set one at install. The sudoers file and `~/Library/Logs/stay-awake.log` stay.
 
 ## What turning it on does
 
-Stay Awake combines three local mechanisms:
+1. `pmset -a disablesleep 1` prevents clamshell sleep. It is a system-wide setting that stays after the app stops.
+2. `caffeinate -dims -w <app-pid>` prevents idle, display, and disk sleep, and system sleep on AC power, while the app runs.
+3. An IOKit user-activity assertion, refreshed every minute, keeps the idle lock from starting.
 
-1. `pmset -a disablesleep 1` prevents clamshell sleep. This is a persistent system-wide setting and requires administrator authorization.
-2. `caffeinate -dims -w <app-pid>` prevents idle, display, disk, and system sleep while the app runs.
-3. An IOKit user-activity assertion is refreshed every minute to keep the idle lock timer from firing.
+The app reads `pmset -g` every 30 seconds, after every click, and on wake, and shows that value. To turn the setting off, click the cup, uninstall, or run `sudo pmset -a disablesleep 0`.
 
-The app reads `pmset` regularly and uses that value as its displayed state. Turning it off, quitting through its menu, uninstalling it, or running `sudo pmset -a disablesleep 0` restores normal sleep behaviour. Treat the app as a local power-management tool: it deliberately keeps the session unlocked while it is on.
+**Quit turns it off only if the sudoers rule is installed**, because Quit never shows the password dialog. Without the rule, turn the cup off before you quit.
+
+While it is on, the session stays unlocked and a closed laptop keeps running, using power and producing heat.
 
 ## Build from source
 
@@ -76,23 +79,11 @@ scratch=$(mktemp -d)
 APP_DIR="$scratch" bash build.sh --force
 ```
 
-`build.sh` uses `swiftc` directly and ad-hoc signs the result. Its `APP_DIR` option is useful for testing; only the default `/Applications` destination can interact with an already installed LaunchAgent.
-
-## Menu-content preview fixture
-
-The image above is a compact AppKit preview of the production menu's own attributed `NSMenuItem` content, not a screen capture or a native-menu screenshot. It uses fixed sample status data and exits before creating the application, reading or changing `pmset`, starting `caffeinate`, creating timers, or touching a LaunchAgent.
-
-```sh
-scratch=$(mktemp -d)
-APP_DIR="$scratch" bash build.sh --force
-"$scratch/Stay Awake.app/Contents/MacOS/StayAwake" --screenshot-fixture docs/images/menu.png
-```
+`build.sh` uses `swiftc` directly and ad-hoc signs the result. Only a build into `/Applications` restarts an installed copy. To regenerate the preview image, see [docs/images/README.md](docs/images/README.md).
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for local checks, scope, and security reporting. Bug reports and feature proposals use the issue templates; pull requests use the checklist in the pull request template.
-
-The previous detailed build and implementation notes are preserved in [docs/REFERENCE.md](docs/REFERENCE.md). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component map and power-management boundaries.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for local checks, scope, and security reporting; the [code of conduct](CODE_OF_CONDUCT.md) applies. [docs/REFERENCE.md](docs/REFERENCE.md) has implementation notes and troubleshooting, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) the component map.
 
 ## Licence
 

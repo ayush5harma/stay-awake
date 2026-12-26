@@ -9,3 +9,11 @@ native menu window.
 The executable exits from that mode before it creates `NSApplication`, reads
 or changes `pmset`, starts `caffeinate`, creates timers, or interacts with a
 LaunchAgent.
+
+Regenerate it from the repository root with a scratch build:
+
+```sh
+scratch=$(mktemp -d)
+APP_DIR="$scratch" bash build.sh --force
+"$scratch/Stay Awake.app/Contents/MacOS/StayAwake" --screenshot-fixture docs/images/menu.png
+```

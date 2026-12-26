@@ -9,9 +9,9 @@ Click the cup in the menu bar to turn it on, click it again to turn it off.
 
 ## Install
 
-You need macOS 14 or later, and the Xcode Command Line Tools
-(`xcode-select --install`), which provide the Swift compiler. It also runs on
-macOS 13, with a plain cup in place of the steaming one; see
+You need macOS 13 or later, and the Xcode Command Line Tools
+(`xcode-select --install`), which provide the Swift compiler. On macOS 13 a
+plain cup replaces the steaming one; see
 [macOS versions and the icons](#macos-versions-and-the-icons).
 
 ```sh
@@ -70,8 +70,10 @@ Being on is a system setting rather than something the app holds, so it
 survives a reboot, a logout, and the app being killed or crashing. Four things
 turn it off: the cup, the menu's Quit, `./install.sh --uninstall`, and running
 `sudo pmset -a disablesleep 0` yourself. Quit turns sleep back on before the
-app exits, so the Mac is never left unable to sleep with no cup to say so; the
-LaunchAgent restarting the app is not a quit and leaves the setting alone.
+app exits only if the sudoers rule is installed, because it never shows the
+password dialog; without the rule the setting stays on. The LaunchAgent then
+starts the app again, including after Quit, and the new copy shows the setting
+as it finds it.
 
 ## How it works
 
@@ -81,8 +83,8 @@ a gap the next covers, and turning it off undoes all three:
 
 1. `pmset -a disablesleep 1`. The only setting that stops a Mac sleeping when
    its lid is closed and no display is attached.
-2. `caffeinate -dims -w <the app's pid>`. Prevents idle, display, disk and
-   system sleep. `-w` ties it to the app's process, so it can never outlive
+2. `caffeinate -dims -w <the app's pid>`. Prevents idle, display and disk
+   sleep, and system sleep while on AC power. `-w` ties it to the app's process, so it can never outlive
    the app as an orphan. There is no `-u`: with it, `caffeinate` released the
    disk assertion with `-u`'s own after a few seconds (measured on macOS
    27.2), and step 3 already declares the user active.

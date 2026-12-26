@@ -10,10 +10,10 @@
 # "any pmset command", not "any command as root".
 #
 # Install (replace <username> with your macOS short username, `id -un`):
-#   1. cp sudoers/stay-awake.example /tmp/stay-awake.sudoers
-#   2. edit /tmp/stay-awake.sudoers, replacing <username>
-#   3. sudo visudo -c -f /tmp/stay-awake.sudoers      # validate syntax first
-#   4. sudo cp /tmp/stay-awake.sudoers /etc/sudoers.d/stay-awake
+#   1. f=$(mktemp) && cp sudoers/stay-awake.example "$f"
+#   2. edit "$f", replacing <username>
+#   3. sudo visudo -c -f "$f"                         # validate syntax first
+#   4. sudo cp "$f" /etc/sudoers.d/stay-awake
 #      sudo chmod 440 /etc/sudoers.d/stay-awake
 #      sudo chown root:wheel /etc/sudoers.d/stay-awake
 #   (or skip steps 1-2 and run `sudo visudo -f /etc/sudoers.d/stay-awake`
@@ -21,6 +21,7 @@
 #   visudo validates on save and sets the file's mode itself.)
 #
 # Remove it any time with: sudo rm /etc/sudoers.d/stay-awake
-# (the app falls back to the password dialog; nothing else changes).
+# (clicks show the password dialog again, and the menu's Quit can no longer
+# turn sleep back on).
 
 <username> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -a disablesleep 0

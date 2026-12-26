@@ -12,7 +12,7 @@ jobs:
   shell:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check shell syntax
         run: for script in build.sh install.sh; do bash -n "$script"; done
       - name: Run ShellCheck
@@ -20,7 +20,7 @@ jobs:
   build:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build in a scratch directory
         run: APP_DIR="$RUNNER_TEMP/stay-awake" bash build.sh --force
       - name: Render the documentation fixture without side effects

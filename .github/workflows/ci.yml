@@ -17,6 +17,11 @@ jobs:
         run: for script in build.sh install.sh; do bash -n "$script"; done
       - name: Run ShellCheck
         run: brew install shellcheck && shellcheck -S warning -x build.sh install.sh
+      - name: Check the LaunchAgent template and the sudoers example
+        run: |
+          plutil -lint launchd/*.plist.template
+          sed "s/<username>/$(id -un)/" sudoers/stay-awake.example >"$RUNNER_TEMP/stay-awake.sudoers"
+          visudo -cf "$RUNNER_TEMP/stay-awake.sudoers"
   build:
     runs-on: macos-latest
     steps:

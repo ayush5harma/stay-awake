@@ -24,7 +24,8 @@ only the on and off `pmset` invocations documented in `sudoers/`.
 
 `caffeinate` is tied to the app process, so it exits with that process. The
 IOKit assertion keeps idle locking from occurring while the app is deliberately
-on. A normal menu quit turns sleep back on; a KeepAlive relaunch preserves the
+on. A menu quit turns sleep back on only when the sudo rule allows it, because
+it never shows the administrator dialog. A KeepAlive relaunch preserves the
 system setting and reattaches the process-bound mechanisms.
 
 ## File map

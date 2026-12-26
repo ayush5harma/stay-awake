@@ -27,8 +27,8 @@ import AppKit
 import IOKit.pwr_mgt
 
 // Must match CFBundleIdentifier in build.sh's Info.plist: it is how a second
-// copy of the app finds the first. README.md, "Changing the bundle id and
-// label", lists every place it appears.
+// copy of the app finds the first. docs/REFERENCE.md, "Changing the bundle
+// id and label", lists every place it appears.
 let bundleID = "local.ayushsharma.stay-awake"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

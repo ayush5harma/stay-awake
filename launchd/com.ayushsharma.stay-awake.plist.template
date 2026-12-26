@@ -13,8 +13,8 @@
   ~/Library/LaunchAgents/com.ayushsharma.stay-awake.plist.
 
   Rename the Label (and the matching LABEL in build.sh and install.sh) if you
-  want a different reverse-DNS identity; see README.md, "Changing the bundle
-  id and label".
+  want a different reverse-DNS identity; see docs/REFERENCE.md, "Changing
+  the bundle id and label".
 -->
 <plist version="1.0">
 <dict>

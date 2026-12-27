@@ -55,7 +55,8 @@ To uninstall:
 That clears the system `SleepDisabled` flag if it is set, whatever set it
 (which may ask for your password), unregisters the LaunchAgent and deletes the app from
 `/Applications`, or from `APP_DIR` if you set one. It leaves the sudoers rule
-alone.
+alone. If another tool manages the LaunchAgent (its plist is a link or
+read-only), the script says so and changes nothing.
 
 ## Use
 
@@ -70,8 +71,8 @@ Being on is a system setting rather than something the app holds, so it
 survives a reboot, a logout, and the app being killed or crashing. Four things
 turn it off: the cup, the menu's Quit, `./install.sh --uninstall`, and running
 `sudo pmset -a disablesleep 0` yourself. Quit turns sleep back on before the
-app exits only if the sudoers rule is installed, because it never shows the
-password dialog; without the rule the setting stays on. The LaunchAgent then
+app exits, asking for your password if the sudoers rule is not installed; if
+you cancel, the app still quits and the setting stays on. The LaunchAgent then
 starts the app again, including after Quit, and the new copy shows the setting
 as it finds it.
 

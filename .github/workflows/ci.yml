@@ -14,9 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check shell syntax
-        run: for script in build.sh install.sh; do bash -n "$script"; done
+        run: for script in build.sh install.sh test/uninstall.sh; do bash -n "$script"; done
       - name: Run ShellCheck
-        run: brew install shellcheck && shellcheck -S warning -x build.sh install.sh
+        run: brew install shellcheck && shellcheck -S warning -x build.sh install.sh test/uninstall.sh
+      - name: Uninstall leaves an agent another tool manages
+        run: bash test/uninstall.sh
       - name: Check the LaunchAgent template and the sudoers example
         run: |
           plutil -lint launchd/*.plist.template

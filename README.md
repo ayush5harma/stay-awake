@@ -56,7 +56,7 @@ sudo matches the arguments verbatim, so only those two commands are allowed. The
 bash install.sh --uninstall
 ```
 
-This clears `SleepDisabled` if it is set (asking for your password if there is no rule), then removes the LaunchAgent and the app. Pass the same `APP_DIR` if you set one at install. The sudoers file and `~/Library/Logs/stay-awake.log` stay.
+This clears `SleepDisabled` if it is set (asking for your password if there is no rule), then removes the LaunchAgent and the app. If another tool manages the LaunchAgent (its plist is a link or read-only), the script says so and changes nothing. Pass the same `APP_DIR` if you set one at install. The sudoers file and `~/Library/Logs/stay-awake.log` stay.
 
 ## What turning it on does
 
@@ -66,7 +66,7 @@ This clears `SleepDisabled` if it is set (asking for your password if there is n
 
 The app reads `pmset -g` every 30 seconds, after every click, and on wake, and shows that value. To turn the setting off, click the cup, uninstall, or run `sudo pmset -a disablesleep 0`.
 
-**Quit turns it off only if the sudoers rule is installed**, because Quit never shows the password dialog. Without the rule, turn the cup off before you quit.
+**Quit turns it off too.** Without the sudoers rule it asks for your password first; if you cancel, the app still quits and the setting stays on.
 
 While it is on, the session stays unlocked and a closed laptop keeps running, using power and producing heat.
 

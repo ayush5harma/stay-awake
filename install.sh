@@ -30,7 +30,29 @@ done
 
 say() { printf '%s\n' "$*"; }
 
+# A plist this script did not write belongs to something else: a nix-darwin
+# switch writes agents into ~/Library/LaunchAgents as read-only files (mode
+# 444; measured 2026-09-13 on a flake-managed Mac), home-manager links them
+# from the read-only Nix store. Writing over either fails as "Permission
+# denied" after the build and, made writable, would silently take the agent
+# away from its owner. This script's own plists are 644. Say so and stop;
+# that Mac gets the app from its flake.
+#
+# 2026-12-27: --uninstall asks too. `rm -f` removes a link or a read-only
+# file without complaint, so it used to boot the other tool's agent out and
+# delete its plist and app, all of which that tool's next run put back.
+stop_if_managed_elsewhere() {
+  if [ -e "$PLIST_PATH" ] || [ -L "$PLIST_PATH" ]; then
+    if [ -L "$PLIST_PATH" ] || [ ! -w "$PLIST_PATH" ]; then
+      say "$PLIST_PATH is read-only or a symlink, so another tool manages this agent (a Nix flake?);"
+      say "not touching it. $1"
+      exit 1
+    fi
+  fi
+}
+
 if [ "$UNINSTALL" -eq 1 ]; then
+  stop_if_managed_elsewhere "Remove Stay Awake from that tool instead."
   # `launchctl bootout` ends the app with SIGTERM, which never reaches the
   # menu's Quit -- main.swift turns sleep back on only from its @objc quit()
   # path (applicationWillTerminate checks a flag that only that path sets).
@@ -68,18 +90,7 @@ fi
   || { say "build produced no app (see above) — aborting"; exit 1; }
 
 mkdir -p "$HOME/Library/LaunchAgents"
-# A plist this script did not write belongs to something else: a nix-darwin
-# switch writes agents into ~/Library/LaunchAgents as read-only files (mode
-# 444; measured 2026-09-13 on a flake-managed Mac), home-manager links them
-# from the read-only Nix store. Writing over either fails as "Permission
-# denied" after the build and, made writable, would silently take the agent
-# away from its owner. This script's own plists are 644. Say so and stop;
-# that Mac gets the app from its flake.
-if [ -e "$PLIST_PATH" ] && { [ -L "$PLIST_PATH" ] || [ ! -w "$PLIST_PATH" ]; }; then
-  say "$PLIST_PATH is read-only or a symlink, so another tool manages this agent (a Nix flake?);"
-  say "not touching it. Uninstall that first, or leave Stay Awake to it."
-  exit 1
-fi
+stop_if_managed_elsewhere "Uninstall that first, or leave Stay Awake to it."
 
 # Render the template by plain string replacement rather than with sed: $HOME
 # or $APP_PATH can contain a character sed treats specially in replacement

@@ -58,7 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // `pmset -a disablesleep` is a persistent system setting, so a quit that
     // left it on would keep the Mac from sleeping with no cup left in the menu
     // bar to say so. Only the menu's Quit undoes it; a relaunch keeps the flag,
-    // which is what makes the state survive this app.
+    // which is what makes the state survive this app. quitFromMenu has already
+    // tried with the dialog; this second try is the password-free path only.
     func applicationWillTerminate(_: Notification) {
         if isQuittingFromMenu && isOn { _ = setSleepDisabled(false, allowDialog: false) }
         stopCaffeinate()
@@ -243,7 +244,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ), quitTarget: self, quitAction: #selector(quitFromMenu))
     }
 
+    // 2026-12-27: ask for the password here, while the app is still running,
+    // exactly as a click on the cup does. applicationWillTerminate never shows
+    // the dialog, so without the sudoers rule Quit used to leave sleep
+    // disabled. A cancelled dialog still quits and leaves the flag on; the
+    // LaunchAgent's next copy shows it.
     @objc private func quitFromMenu() {
+        if isOn, setSleepDisabled(false) { isOn = false }
         isQuittingFromMenu = true
         NSApp.terminate(nil)
     }

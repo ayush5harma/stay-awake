@@ -87,7 +87,7 @@ say "compiling"
 # until it exits.
 if ! "$SWIFTC" -O -whole-module-optimization \
       -framework AppKit -framework IOKit \
-      -o "$BIN.new" "$SRC_DIR/main.swift" 2>"$SRC_DIR/.build.log"; then
+      -o "$BIN.new" "$SRC_DIR/main.swift" "$SRC_DIR/LidLock.swift" 2>"$SRC_DIR/.build.log"; then
   say "BUILD FAILED — see $SRC_DIR/.build.log"
   show_log_tail "$SRC_DIR/.build.log" 15
   rm -f "$BIN.new"

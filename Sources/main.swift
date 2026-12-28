@@ -1,6 +1,6 @@
 // Stay Awake: a menu-bar toggle that keeps a Mac awake through a closed lid, a
-// KVM switch and idle time, either unlocked or with its screen locked by the
-// lid. README.md says what it is for and
+// KVM switch and idle time, unlocked, with its screen locked by the lid, or
+// unlocked behind a cover. README.md says what it is for and
 // how to install it; these comments say why the code is shaped this way.
 //
 // Being "on" takes three mechanisms, because each one leaves a gap:
@@ -22,6 +22,10 @@
 // display half of the second (-ims), and locks the screen when it is chosen and
 // whenever the lid closes or opens. Work goes on behind a locked screen, and so does SSH; what
 // is refused is the person who opens the lid. LidLock.swift has that half.
+//
+// "Stay awake + cover" (2026-12-28) keeps all three, so software can still
+// click and take screenshots, and puts a cover and an input block in front of
+// the person instead of a lock. Cover.swift has that half.
 //
 // The state lives in pmset's own SleepDisabled flag, never in a copy held
 // here, and is re-read every 30 s, after every click and on wake. So this app
@@ -47,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activityTimer: Timer?
     private var mode = StayAwakeMode.saved
     private lazy var lidLock = LidLock { [weak self] error in self?.lastError = error }
+    private lazy var coverGuard = CoverGuard { [weak self] error in self?.lastError = error }
     // Set only by the menu's Quit. A KeepAlive relaunch, a rebuild and another
     // copy's single-instance sweep all end this process too, and none of them
     // should turn sleep back on.
@@ -176,12 +181,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Brings the app in line with the flag it has just read.
     private func apply(sleepDisabled: Bool) {
         isOn = sleepDisabled
-        lidLock.isArmed = isOn && mode == .awakeAndLock
+        switch isOn ? mode : .awake {
+        case .awake: lidLock.onMove = nil
+        case .awakeAndLock: lidLock.onMove = { [weak self] in self?.lidLock.lock() }
+        case .awakeAndCover: lidLock.onMove = { [weak self] in self?.coverGuard.raise() }
+        }
+        // Turned off or to another mode from behind the cover (by software, or
+        // a terminal): the cover does not come down onto an open desktop.
+        if !(isOn && mode == .awakeAndCover) { coverGuard.lockOut(nil) }
         // The notification does the work; this only catches a missed one.
         lidLock.check()
         if isOn {
             startCaffeinate()
-            if mode == .awake { startActivityTimer() } else { stopActivityTimer() }
+            if mode != .awakeAndLock { startActivityTimer() } else { stopActivityTimer() }
         } else {
             stopCaffeinate()
             stopActivityTimer()
@@ -201,10 +213,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func toggle() {
         let turningOn = !isOn
+        if turningOn && mode == .awakeAndCover && refusesCover() { return }
         if setSleepDisabled(turningOn) { onSince = turningOn ? Date() : nil }
         // The flag is the truth, whatever the command reported.
         apply(sleepDisabled: readSleepDisabled())
-        if turningOn { lockIfArmed() }
+        if turningOn { actIfArmed() }
     }
 
     // Choosing a mode in the menu also turns the app on: nobody picks how to
@@ -212,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // cancelled password dialog leaves it for the next click on the cup.
     @objc private func modeChosen(_ sender: NSMenuItem) {
         guard let chosen = StayAwakeMode(rawValue: sender.tag) else { return }
+        if chosen == .awakeAndCover && refusesCover() { return }
         if chosen != mode {
             mode = chosen
             chosen.save()
@@ -220,19 +234,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if isOn {
             apply(sleepDisabled: readSleepDisabled())
-            lockIfArmed()
+            actIfArmed()
         } else {
             toggle()
         }
     }
 
-    // Asking for the lock mode locks at once (2026-12-28). Waiting for the lid
-    // looked like a menu item that did nothing on a Mac used with its lid
-    // already closed. The delay lets the menu close first; a relaunch or a
-    // flag set from a terminal goes through poll() and never locks.
-    private func lockIfArmed() {
-        guard lidLock.isArmed else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.lidLock.lock() }
+    // Asking for the lock or cover mode acts at once (2026-12-28). Waiting for
+    // the lid looked like a menu item that did nothing on a Mac used with its
+    // lid already closed. The delay lets the menu close first; a relaunch or a
+    // flag set from a terminal goes through poll() and never gets here.
+    private func actIfArmed() {
+        guard let act = lidLock.onMove else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { act() }
+    }
+
+    // Without Accessibility there is no input block, so the cover mode does not
+    // start. Asking here, on the person's own click, is what makes macOS show
+    // where to grant it.
+    private func refusesCover() -> Bool {
+        if AXIsProcessTrusted() { return false }
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+        lastError = "Cover needs Accessibility: grant it in System Settings, then choose it again"
+        return true
     }
 
     // MARK: Menu bar
@@ -264,20 +288,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A steaming cup when on, an empty cup and saucer when off. The
         // steaming glyph is SF Symbols 5 (macOS 14); the filled cup stands in
         // on the macOS 13 floor the bundle declares.
-        let image = isOn && mode == .awakeAndLock
-            ? NSImage(systemSymbolName: "lock.laptopcomputer", accessibilityDescription: "Staying awake, locked by the lid")
-            : isOn
-            ? (NSImage(systemSymbolName: "cup.and.heat.waves.fill", accessibilityDescription: "Staying awake")
-               ?? NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Staying awake"))
-            : NSImage(systemSymbolName: "cup.and.saucer", accessibilityDescription: "Sleep allowed")
+        let symbol: (String, String, String)
+        switch isOn ? mode : nil {
+        case .awakeAndLock:
+            symbol = ("lock.laptopcomputer", "Staying awake, locked by the lid",
+                      "Stay Awake: on, locked now and whenever the lid moves — click to allow sleep")
+        case .awakeAndCover:
+            symbol = ("eye.slash", "Staying awake behind a cover",
+                      "Stay Awake: on, covered but NOT locked now and whenever the lid moves — click to allow sleep")
+        case .awake:
+            symbol = ("cup.and.heat.waves.fill", "Staying awake",
+                      "Stay Awake: on (sleep disabled, caffeinate running, lock held off) — click to allow sleep")
+        case nil:
+            symbol = ("cup.and.saucer", "Sleep allowed", "Stay Awake: off — click to stay awake through lid, KVM and idle")
+        }
+        let image = NSImage(systemSymbolName: symbol.0, accessibilityDescription: symbol.1)
+            ?? NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: symbol.1)
         image?.isTemplate = true
         button.image = image
         button.appearsDisabled = !isOn
-        button.toolTip = isOn && mode == .awakeAndLock
-            ? "Stay Awake: on, locked now and whenever the lid moves — click to allow sleep"
-            : isOn
-            ? "Stay Awake: on (sleep disabled, caffeinate running, lock held off) — click to allow sleep"
-            : "Stay Awake: off — click to stay awake through lid, KVM and idle"
+        button.toolTip = symbol.2
     }
 
     private func populateMenu() {
@@ -341,6 +371,9 @@ func buildMenuItems(into menu: NSMenu, state: MenuState, target: AnyObject? = ni
         item.toolTip = mode.explanation
         menu.addItem(item)
     }
+    // On the menu itself, not only in a tooltip: the choice is a security one.
+    addMenuLabel("Cover is weaker than lock: the session stays unlocked", to: menu,
+                 font: .systemFont(ofSize: 11.5), color: .secondaryLabelColor)
     menu.addItem(.separator())
     let quit = NSMenuItem(title: "Quit Stay Awake", action: quitAction, keyEquivalent: "q")
     quit.target = target
@@ -408,20 +441,20 @@ func ageText(_ seconds: Int) -> String {
 // stays above NSApplication setup so the preview cannot affect pmset,
 // caffeinate, timers, or a LaunchAgent.
 func renderScreenshotFixture(to path: String) throws {
-    let size = NSSize(width: 640, height: 360)
+    let size = NSSize(width: 640, height: 416)
     let image = NSImage(size: size)
     NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
     image.lockFocus()
     NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1).setFill()
     NSRect(origin: .zero, size: size).fill()
-    let menuRect = NSRect(x: 24, y: 22, width: 592, height: 280)
+    let menuRect = NSRect(x: 24, y: 22, width: 592, height: 336)
     NSColor(srgbRed: 0.17, green: 0.17, blue: 0.19, alpha: 1).setFill()
     NSBezierPath(roundedRect: menuRect, xRadius: 14, yRadius: 14).fill()
     let caption = NSAttributedString(string: "Sample menu content preview", attributes: [
         .font: NSFont.systemFont(ofSize: 15, weight: .medium),
         .foregroundColor: NSColor.secondaryLabelColor,
     ])
-    caption.draw(at: NSPoint(x: menuRect.minX, y: 326))
+    caption.draw(at: NSPoint(x: menuRect.minX, y: 382))
     let menu = NSMenu()
     buildMenuItems(into: menu, state: MenuState(
         isOn: true,
@@ -451,6 +484,17 @@ func renderScreenshotFixture(to path: String) throws {
         throw NSError(domain: "StayAwake", code: 1, userInfo: [NSLocalizedDescriptionKey: "could not encode fixture"])
     }
     try png.write(to: URL(fileURLWithPath: path))
+}
+
+// The cover's two other ways in (Cover.swift). Like the fixture below they exit
+// before the app is set up, so neither ends a running copy or touches pmset.
+if CommandLine.arguments.contains("--cover-watch") {
+    runCoverWatch(lock: lockForGood)
+    exit(0)
+}
+if let demoIndex = CommandLine.arguments.firstIndex(of: "--cover-demo") {
+    let seconds = CommandLine.arguments.dropFirst(demoIndex + 1).first.flatMap(Double.init)
+    runCoverDemo(seconds: seconds ?? 5)
 }
 
 if let fixtureIndex = CommandLine.arguments.firstIndex(of: "--screenshot-fixture") {

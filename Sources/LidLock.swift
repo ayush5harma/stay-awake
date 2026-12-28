@@ -1,4 +1,4 @@
-// The lock half of "Stay awake + lock": lock the screen when the lid moves.
+// The modes, and the lid: what "Stay awake + lock" and "+ cover" act on.
 //
 // `disablesleep` keeps the Mac running with the lid shut, and so also removes
 // the lock that came with going to sleep: whoever opens the lid gets the
@@ -10,6 +10,7 @@ import IOKit
 enum StayAwakeMode: Int, CaseIterable {
     case awake = 0
     case awakeAndLock = 1
+    case awakeAndCover = 2   // Cover.swift
 
     private static let defaultsKey = "mode"
 
@@ -20,22 +21,38 @@ enum StayAwakeMode: Int, CaseIterable {
 
     func save() { UserDefaults.standard.set(rawValue, forKey: Self.defaultsKey) }
 
-    var title: String { self == .awake ? "Stay awake" : "Stay awake + lock" }
-
-    var explanation: String {
-        self == .awake
-            ? "The screen stays unlocked, also when the lid is closed and opened again."
-            : "Locks the screen now and whenever the lid closes or opens. Work keeps running."
+    var title: String {
+        switch self {
+        case .awake: return "Stay awake"
+        case .awakeAndLock: return "Stay awake + lock"
+        case .awakeAndCover: return "Stay awake + cover"
+        }
     }
 
-    var lockText: String { self == .awake ? "lock held off" : "lid locks the screen" }
+    var explanation: String {
+        switch self {
+        case .awake: return "The screen stays unlocked, also when the lid is closed and opened again."
+        case .awakeAndLock: return "Locks the screen now and whenever the lid closes or opens. Work keeps running."
+        case .awakeAndCover:
+            return "Covers the screens and blocks your keyboard and pointer, now and whenever the lid moves. "
+                + "Weaker than lock: the session stays unlocked, so software can still use it."
+        }
+    }
+
+    var lockText: String {
+        switch self {
+        case .awake: return "lock held off"
+        case .awakeAndLock: return "lid locks the screen"
+        case .awakeAndCover: return "lid covers, no lock"
+        }
+    }
 
     // Without -d in lock mode: a display held on would show the lock screen
-    // for hours.
-    var caffeinateFlags: String { self == .awake ? "-dims" : "-ims" }
+    // for hours. The cover needs the display, or screenshots go black.
+    var caffeinateFlags: String { self == .awakeAndLock ? "-ims" : "-dims" }
 }
 
-// Lock on both movements. Closing covers walking away. Opening covers the lid
+// Act on both movements. Closing covers walking away. Opening covers the lid
 // closed at a desk and unlocked again there from an external keyboard, where
 // the laptop would otherwise open onto a live desktop. An unknown reading
 // (nil: a Mac with no lid) is never a movement.
@@ -45,7 +62,8 @@ func lidMovementLocks(from previous: Bool?, to current: Bool?) -> Bool {
 }
 
 final class LidLock {
-    var isArmed = false
+    // What the mode does on a movement; nil while off or in the plain mode.
+    var onMove: (() -> Void)?
     private var lastClosed = readLidClosed()
     private var port: IONotificationPortRef?
     private var notifier: io_object_t = 0
@@ -74,7 +92,7 @@ final class LidLock {
         let closed = readLidClosed()
         let moved = lidMovementLocks(from: lastClosed, to: closed)
         lastClosed = closed
-        if moved && isArmed { lock() }
+        if moved { onMove?() }
     }
 
     func lock() {

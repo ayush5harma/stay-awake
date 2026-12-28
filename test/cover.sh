@@ -87,11 +87,12 @@ check("no display needs no window", !isUncovered(displays: [], covers: []))
 check("no Accessibility, no cover", coverRefusal(trusted: false, secureInput: false) != nil)
 check("secure keyboard entry, no cover", coverRefusal(trusted: true, secureInput: true) != nil)
 check("otherwise it goes up", coverRefusal(trusted: true, secureInput: false) == nil)
-func reason(tap: Bool = true, secure: Bool = false, uncovered: Int = 0, watch: Bool = true) -> String? {
-    reasonToLock(tapOn: tap, secureInput: secure, uncoveredTicks: uncovered, watchRunning: watch)
+func reason(tap: Bool = true, trusted: Bool = true, secure: Bool = false, uncovered: Int = 0, watch: Bool = true) -> String? {
+    reasonToLock(tapOn: tap, trusted: trusted, secureInput: secure, uncoveredTicks: uncovered, watchRunning: watch)
 }
 check("a sound cover stays", reason() == nil && reason(uncovered: 2) == nil)
 check("a lost tap locks", reason(tap: false) != nil)
+check("a withdrawn grant locks", reason(trusted: false) != nil)
 check("secure keyboard entry locks", reason(secure: true) != nil)
 check("a display left uncovered locks", reason(uncovered: 3) != nil)
 check("a lost watcher locks", reason(watch: false) != nil)
@@ -119,9 +120,13 @@ watched() {   # watched <name> <what the app does> <locks|stays> <seconds to wai
   local marker="$work/marker-$2" got=stays
   "$work/cover" app "$2" "$marker" >/dev/null 2>&1 &
   local app=$!
+  disown "$app"   # or bash reports the kills below
   sleep "$4"
   [ -e "$marker" ] && got=locks
-  { kill -9 "$app" && wait "$app"; } 2>/dev/null || true
+  if [ "$2" = hangs ]; then
+    if kill -0 "$app" 2>/dev/null; then echo "FAIL  and the hung app is killed"; fail=1; else echo "ok    and the hung app is killed"; fi
+  fi
+  kill -9 "$app" 2>/dev/null || true
   if [ "$got" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi
 }
 watched "the app dying locks" "dies" locks 2
@@ -130,8 +135,9 @@ watched "a beating app does not, past the patience" "beats" stays 4
 watched "a hung app locks" "hangs" locks 4
 watched "a child that outlives the app does not hold the watcher off" "leaves a child" locks 3
 
-"$work/cover" app hangs "$work/marker-killed" &
+"$work/cover" app beats "$work/marker-killed" &
 app=$!
+disown "$app"
 sleep 0.3
 watcher="$(pgrep -P "$app" -f "marker-killed")"
 kill -TERM "$watcher"
@@ -142,7 +148,7 @@ if [ "$(ps -o pgid= -p "$watcher" | tr -d ' ')" = "$watcher" ]; then
 else
   echo "FAIL  the watcher has a process group of its own"; fail=1
 fi
-{ kill -9 "$app" && wait "$app"; } 2>/dev/null || true
+kill -9 "$app"
 sleep 0.5
 if [ -e "$work/marker-killed" ]; then echo "ok    a killed app locks at once"; else echo "FAIL  a killed app locks at once"; fail=1; fi
 exit "$fail"

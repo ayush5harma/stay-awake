@@ -245,8 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // lid already closed. The delay lets the menu close first; a relaunch or a
     // flag set from a terminal goes through poll() and never gets here.
     private func actIfArmed() {
-        guard let act = lidLock.onMove else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { act() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.lidLock.onMove?() }
     }
 
     // Without Accessibility there is no input block, so the cover mode does not

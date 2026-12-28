@@ -60,9 +60,9 @@ func coverRefusal(trusted: Bool, secureInput: Bool) -> String? {
 
 // Why a cover that is up must give way to the lock screen. Three ticks, so a
 // display that is being reconfigured has time to get its window.
-func reasonToLock(tapOn: Bool, secureInput: Bool, uncoveredTicks: Int, watchRunning: Bool) -> String? {
+func reasonToLock(tapOn: Bool, trusted: Bool, secureInput: Bool, uncoveredTicks: Int, watchRunning: Bool) -> String? {
     if !tapOn { return "the cover stopped blocking input" }
-    if let refusal = coverRefusal(trusted: true, secureInput: secureInput) { return refusal }
+    if let refusal = coverRefusal(trusted: trusted, secureInput: secureInput) { return refusal }
     if uncoveredTicks >= 3 { return "a display could not be covered" }
     if !watchRunning { return "the cover's watcher stopped" }
     return nil
@@ -73,7 +73,9 @@ func reasonToLock(tapOn: Bool, secureInput: Bool, uncoveredTicks: Int, watchRunn
 // A second process of this binary (--cover-watch), so that the app dying, or
 // hanging, does not leave an open desktop. Its stdin is a pipe from the app: a
 // byte a second while the cover is up, "r" once the cover is down on purpose.
-// A closed pipe or `patience` seconds of silence locks the screen.
+// A closed pipe or `patience` seconds of silence locks the screen. A silent app
+// is then killed: its window would still be over the desktop after the unlock,
+// and only its death takes that and its tap away.
 //
 // launchd kills a job's process group when the job ends, which is when this is
 // needed: Foundation's Process already gives a child a group of its own
@@ -83,19 +85,34 @@ func runCoverWatch(patience: Int32 = 5, lock: () -> Void) {
     for ignored in [SIGTERM, SIGINT, SIGHUP] { signal(ignored, SIG_IGN) }
     var input = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
     var byte: UInt8 = 0
+    var ready: Int32 = 0
     while true {
-        let ready = poll(&input, 1, patience * 1000)
+        ready = poll(&input, 1, patience * 1000)
         if ready < 0 && errno == EINTR { continue }
         guard ready > 0, read(0, &byte, 1) == 1 else { break }
         if byte == UInt8(ascii: "r") { return }
     }
     lock()
+    // 1 is launchd: the app has already gone.
+    if ready == 0 && getppid() > 1 { kill(getppid(), SIGKILL) }
 }
 
+// Returns only once the screen is seen to be locked: nothing else is left to
+// protect the desktop. A session that has lost the console needs its password
+// to come back, so there is nothing to lock there.
 func lockForGood() {
-    lockScreen()
-    sleep(3)
-    if !isScreenLocked() { sleepDisplaysNow() }
+    var tries = 0
+    while isOnConsole() && !isScreenLocked() {
+        lockScreen()
+        sleep(1)
+        tries += 1
+        if tries == 3 { sleepDisplaysNow() }   // once: again and again would keep the owner out
+    }
+}
+
+func isOnConsole() -> Bool {
+    let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+    return session?["kCGSSessionOnConsoleKey"] as? Bool ?? true
 }
 
 private func sleepDisplaysNow() {
@@ -192,12 +209,13 @@ final class Cover {
         return true
     }
 
-    // nil drops the event.
+    // nil drops the event. The tap runs on the main thread, so a stalled app
+    // gets "disabled by timeout", and what was typed meanwhile went through.
     func filter(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap {
                 CGEvent.tapEnable(tap: tap, enable: true)
-                if !isTapOn { DispatchQueue.main.async { self.onTapLost() } }
+                if type == .tapDisabledByTimeout || !isTapOn { DispatchQueue.main.async { self.onTapLost() } }
             }
             return event
         }
@@ -279,13 +297,13 @@ final class CoverGuard {
     init(report: @escaping (String?) -> Void) {
         self.report = report
         cover.onPerson = { [weak self] in self?.lockOut(nil) }
-        cover.onTapLost = { [weak self] in self?.lockOut("the cover stopped blocking input") }
+        cover.onTapLost = { [weak self] in self?.lockOut("the cover stopped blocking input for a moment") }
         let workspace = NSWorkspace.shared.notificationCenter
         // The lock screen is up, however it got there: the tap must not hold
         // the pointer there.
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-        ) { [weak self] _ in self?.takeDown() }
+        ) { [weak self] _ in if isScreenLocked() { self?.takeDown() } }   // any process can post it
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in if self?.isUp == true { self?.cover.layOut() } }
@@ -302,7 +320,8 @@ final class CoverGuard {
     }
 
     func raise() {
-        guard !isUp, !isScreenLocked() else { return }
+        // Not from behind another user's screen: the lid moves for them too.
+        guard !isUp, isOnConsole(), !isScreenLocked() else { return }
         if let why = coverRefusal(trusted: AXIsProcessTrusted(), secureInput: IsSecureEventInputEnabled()) {
             return lockInstead(why)
         }
@@ -335,14 +354,14 @@ final class CoverGuard {
 
     private func lockInstead(_ why: String) {
         report("Locked instead of covering: \(why)")
-        lockScreen()
+        DispatchQueue.global().async(execute: lockForGood)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [report] in
             if !isScreenLocked() { report("Not covered (\(why)) and the screen did not lock") }
         }
     }
 
     private func tick() {
-        if isScreenLocked() { return takeDown() }
+        if isScreenLocked() || !isOnConsole() { return takeDown() }
         watch?.beat()
         if let ticks = lockingTicks {
             lockingTicks = ticks + 1
@@ -354,7 +373,8 @@ final class CoverGuard {
             return
         }
         uncoveredTicks = cover.isCovering ? 0 : uncoveredTicks + 1
-        if let why = reasonToLock(tapOn: cover.isTapOn, secureInput: IsSecureEventInputEnabled(),
+        if let why = reasonToLock(tapOn: cover.isTapOn, trusted: AXIsProcessTrusted(),
+                                  secureInput: IsSecureEventInputEnabled(),
                                   uncoveredTicks: uncoveredTicks, watchRunning: watch?.isRunning == true) {
             lockOut(why)
         }

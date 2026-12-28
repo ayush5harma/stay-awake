@@ -113,12 +113,16 @@ locks:
   which locks the screen.
 - A watcher, a second process of the app (`--cover-watch`), which hears a
   heartbeat over a pipe and locks the screen when the pipe closes or falls
-  silent for five seconds.
+  silent for five seconds. It keeps trying until the screen is locked, and
+  kills an app that has gone silent, whose window would otherwise still be
+  there after the unlock.
 
-The cover comes down only once the screen is seen to be locked. If it does not
-lock, the cover and the block stay, and the menu says so; SSH in and
-`pkill -9 StayAwake` (the watcher then tries the lock once more and exits), or
-hold the power button.
+The cover comes down only once the screen is seen to be locked (or another
+user has the console, where coming back needs the password). If it does not
+lock, the cover and the block stay, and the menu says so. To get out, SSH in
+and kill the app alone, `pkill -9 -f 'MacOS/StayAwake$'`, so that the watcher
+survives to lock the screen; or hold the power button. `pkill -9 StayAwake`
+takes the watcher too and leaves the desktop open.
 
 Measured 2026-12-28 on macOS 27.4:
 
@@ -135,6 +139,8 @@ Measured 2026-12-28 on macOS 27.4:
 ### What the cover does not stop
 
 - The power and Touch ID button, the lid, and plugging or unplugging things.
+- If the app stalls, macOS disables its tap and input passes until the app
+  wakes (and locks) or the watcher gives up after five seconds.
 - The pointer itself, and windows another app puts above the shielding level.
 - Secure keyboard entry hides the keyboard from the tap. The cover checks once
   a second and locks, so up to a second of typing can reach the app behind it.

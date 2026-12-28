@@ -68,7 +68,7 @@ The app reads `pmset -g` every 30 seconds, after every click, and on wake, and s
 
 **Quit turns it off too.** Without the sudoers rule it asks for your password first; if you cancel, the app still quits and the setting stays on.
 
-While it is on, the session stays unlocked and a closed laptop keeps running, using power and producing heat.
+In the plain mode the session stays unlocked. In every mode a closed laptop keeps running, using power and producing heat.
 
 ## Stay awake, but locked
 
@@ -80,6 +80,28 @@ Right-click the cup and choose **Stay awake + lock**. The screen locks at once a
 - The idle lock follows System Settings in this mode. If yours is set to Never, only the lid locks the Mac.
 
 macOS has no public way to lock the screen, so this uses the private call behind Apple menu > Lock Screen. If the screen does not lock, the menu says so.
+
+## Stay awake, behind a cover
+
+Under a real lock, software that clicks, types, takes screenshots or drives windows stops working. **Stay awake + cover** keeps the session unlocked for it, while a person at the Mac sees a black cover and their keyboard and pointer do nothing.
+
+**It is weaker than the lock mode.** The desktop is unlocked behind the cover. Use **Stay awake + lock** whenever nothing needs the screen.
+
+- The cover goes up when you choose the mode, click the cup on in it, or move the lid.
+- Any key or click locks the screen for real; unlock with Touch ID or your password. A bumped keyboard does this too, and software then waits for you.
+- It also locks the screen if it cannot be sure it still covers and blocks: the app or its watcher dies or hangs, a display cannot be covered, the input block is lost, an app turns on secure keyboard entry (a focused password field can), the Mac sleeps or wakes, the user is switched, or the mode or the app is turned off from behind the cover.
+- It needs Accessibility (System Settings > Privacy & Security). Without it the mode does not start. The build is ad-hoc signed, so expect to grant it again after a rebuild.
+- Screenshots and screen sharing see the desktop, not the cover. Agents' virtual displays are not covered.
+
+What it cannot stop, or has not been checked against, is listed in [docs/REFERENCE.md](docs/REFERENCE.md#what-the-cover-does-not-stop). To try it for five seconds, after which it always goes away and never locks, run this from a terminal that has Accessibility:
+
+```sh
+scratch=$(mktemp -d)
+APP_DIR="$scratch" bash build.sh --force
+"$scratch/Stay Awake.app/Contents/MacOS/StayAwake" --cover-demo 5
+```
+
+It prints how many hardware events it dropped and which processes' events it let through.
 
 ## Build from source
 

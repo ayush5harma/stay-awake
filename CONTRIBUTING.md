@@ -16,8 +16,9 @@ APP_DIR="$scratch" bash build.sh --force
 Run the applicable checks before opening a pull request:
 
 ```sh
-for script in build.sh install.sh; do bash -n "$script"; done
-shellcheck -S warning -x build.sh install.sh
+for script in build.sh install.sh test/*.sh; do bash -n "$script"; done
+shellcheck -S warning -x build.sh install.sh test/*.sh
+for test in test/*.sh; do bash "$test"; done
 plutil -lint launchd/*.plist.template
 f=$(mktemp) && sed "s/<username>/$(id -un)/" sudoers/stay-awake.example >"$f" && visudo -cf "$f"
 ```

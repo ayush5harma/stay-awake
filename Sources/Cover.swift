@@ -398,8 +398,10 @@ final class CoverGuard {
 // try them. It never locks and always exits, and says what the tap saw.
 func runCoverDemo(seconds: Double) -> Never {
     let seconds = min(max(seconds, 1), 30)
-    // Off the main thread, so a stuck demo cannot keep the input.
-    DispatchQueue.global().asyncAfter(deadline: .now() + seconds + 1) { exit(1) }
+    // Off the main thread, so a stuck demo cannot keep the input. Counted from
+    // before the cover is up: with one second to spare a slow first launch ended
+    // here instead of below (2026-12-28).
+    DispatchQueue.global().asyncAfter(deadline: .now() + seconds + 4) { exit(1) }
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let cover = Cover()

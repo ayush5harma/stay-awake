@@ -77,7 +77,8 @@ Right-click the cup and choose **Stay awake + lock**. The screen locks at once a
 - Terminal sessions, builds and downloads carry on, and SSH still works, so you can use a remote client while the Mac is locked.
 - Anything that needs the visible desktop (screen recording, automation that clicks) waits until you unlock.
 - With an external display, closing the lid locks once and you unlock with your keyboard, Touch ID or Apple Watch.
-- The idle lock follows System Settings in this mode. If yours is set to Never, only the lid locks the Mac.
+- The idle lock follows System Settings in this mode. If yours is set to Never, only the lid and a lost monitor lock the Mac.
+- With the lid closed, unplugging or switching off the last monitor locks too, after two seconds.
 
 macOS has no public way to lock the screen, so this uses the private call behind Apple menu > Lock Screen. If the screen does not lock, the menu says so.
 

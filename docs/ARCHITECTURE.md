@@ -24,7 +24,8 @@ only the on and off `pmset` invocations documented in `sudoers/`.
 
 `caffeinate` is tied to the app process, so it exits with that process. The
 IOKit assertion keeps idle locking from occurring while the app is deliberately
-on. A menu quit turns sleep back on only when the sudo rule allows it, because
+on; in **Stay awake + lock** it is not used, and the lid locks the screen through
+the private `SACLockScreenImmediate` call. A menu quit turns sleep back on only when the sudo rule allows it, because
 it never shows the administrator dialog. A KeepAlive relaunch preserves the
 system setting and reattaches the process-bound mechanisms.
 
@@ -33,6 +34,7 @@ system setting and reattaches the process-bound mechanisms.
 | Path | Responsibility |
 | --- | --- |
 | `Sources/main.swift` | status item, menu, power state, and safe preview fixture |
+| `Sources/LidLock.swift` | the two modes, and locking the screen when the lid moves |
 | `Sources/icon.swift` | generated app icon artwork |
 | `build.sh` | direct Swift build and ad-hoc signing |
 | `install.sh` | app installation and per-user LaunchAgent lifecycle |

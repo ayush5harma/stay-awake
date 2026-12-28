@@ -1,5 +1,6 @@
-// Stay Awake: a menu-bar toggle that keeps a Mac awake and unlocked through a
-// closed lid, a KVM switch and idle time. README.md says what it is for and
+// Stay Awake: a menu-bar toggle that keeps a Mac awake through a closed lid, a
+// KVM switch and idle time, either unlocked or with its screen locked by the
+// lid. README.md says what it is for and
 // how to install it; these comments say why the code is shaped this way.
 //
 // Being "on" takes three mechanisms, because each one leaves a gap:
@@ -16,6 +17,11 @@
 //   • IOPMAssertionDeclareUserActivity every 60 s. caffeinate keeps the
 //     DISPLAY awake, but the screen saver and the lock screen run on the idle
 //     timer, which only user activity resets. This is the unlocked half.
+//
+// "Stay awake + lock" (2026-12-28) keeps the first, drops the third and the
+// display half of the second (-ims), and locks the screen when it is chosen and
+// whenever the lid closes or opens. Work goes on behind a locked screen, and so does SSH; what
+// is refused is the person who opens the lid. LidLock.swift has that half.
 //
 // The state lives in pmset's own SleepDisabled flag, never in a copy held
 // here, and is re-read every 30 s, after every click and on wake. So this app
@@ -39,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastError: String?
     private var caffeinateProcess: Process?
     private var activityTimer: Timer?
+    private var mode = StayAwakeMode.saved
+    private lazy var lidLock = LidLock { [weak self] error in self?.lastError = error }
     // Set only by the menu's Quit. A KeepAlive relaunch, a rebuild and another
     // copy's single-instance sweep all end this process too, and none of them
     // should turn sleep back on.
@@ -48,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminateOtherCopies()
         makeStatusItem()
         updateIcon()
+        lidLock.start()
         poll()
         repeatingTimer(every: 30) { [weak self] in self?.poll() }
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -120,12 +129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    // MARK: Awake and unlocked
+    // MARK: Awake
 
     private func startCaffeinate() {
         guard caffeinateProcess == nil else { return }
         let caffeinate = makeProcess("/usr/bin/caffeinate",
-                                     ["-dims", "-w", String(ProcessInfo.processInfo.processIdentifier)])
+                                     [mode.caffeinateFlags, "-w", String(ProcessInfo.processInfo.processIdentifier)])
         // If caffeinate dies on its own, forget it; the next poll starts a new one.
         caffeinate.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async { self?.caffeinateProcess = nil }
@@ -167,9 +176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Brings the app in line with the flag it has just read.
     private func apply(sleepDisabled: Bool) {
         isOn = sleepDisabled
+        lidLock.isArmed = isOn && mode == .awakeAndLock
+        // The notification does the work; this only catches a missed one.
+        lidLock.check()
         if isOn {
             startCaffeinate()
-            startActivityTimer()
+            if mode == .awake { startActivityTimer() } else { stopActivityTimer() }
         } else {
             stopCaffeinate()
             stopActivityTimer()
@@ -192,6 +204,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if setSleepDisabled(turningOn) { onSince = turningOn ? Date() : nil }
         // The flag is the truth, whatever the command reported.
         apply(sleepDisabled: readSleepDisabled())
+        if turningOn { lockIfArmed() }
+    }
+
+    // Choosing a mode in the menu also turns the app on: nobody picks how to
+    // stay awake in order to stay off. The choice is kept either way, so a
+    // cancelled password dialog leaves it for the next click on the cup.
+    @objc private func modeChosen(_ sender: NSMenuItem) {
+        guard let chosen = StayAwakeMode(rawValue: sender.tag) else { return }
+        if chosen != mode {
+            mode = chosen
+            chosen.save()
+            // Its flags differ between the modes; apply() starts the new one.
+            stopCaffeinate()
+        }
+        if isOn {
+            apply(sleepDisabled: readSleepDisabled())
+            lockIfArmed()
+        } else {
+            toggle()
+        }
+    }
+
+    // Asking for the lock mode locks at once (2026-12-28). Waiting for the lid
+    // looked like a menu item that did nothing on a Mac used with its lid
+    // already closed. The delay lets the menu close first; a relaunch or a
+    // flag set from a terminal goes through poll() and never locks.
+    private func lockIfArmed() {
+        guard lidLock.isArmed else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.lidLock.lock() }
     }
 
     // MARK: Menu bar
@@ -223,14 +264,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A steaming cup when on, an empty cup and saucer when off. The
         // steaming glyph is SF Symbols 5 (macOS 14); the filled cup stands in
         // on the macOS 13 floor the bundle declares.
-        let image = isOn
+        let image = isOn && mode == .awakeAndLock
+            ? NSImage(systemSymbolName: "lock.laptopcomputer", accessibilityDescription: "Staying awake, locked by the lid")
+            : isOn
             ? (NSImage(systemSymbolName: "cup.and.heat.waves.fill", accessibilityDescription: "Staying awake")
                ?? NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Staying awake"))
             : NSImage(systemSymbolName: "cup.and.saucer", accessibilityDescription: "Sleep allowed")
         image?.isTemplate = true
         button.image = image
         button.appearsDisabled = !isOn
-        button.toolTip = isOn
+        button.toolTip = isOn && mode == .awakeAndLock
+            ? "Stay Awake: on, locked now and whenever the lid moves — click to allow sleep"
+            : isOn
             ? "Stay Awake: on (sleep disabled, caffeinate running, lock held off) — click to allow sleep"
             : "Stay Awake: off — click to stay awake through lid, KVM and idle"
     }
@@ -238,10 +283,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func populateMenu() {
         buildMenuItems(into: menu, state: MenuState(
             isOn: isOn,
+            mode: mode,
             onSince: onSince,
             caffeinateRunning: caffeinateProcess != nil,
             lastError: lastError
-        ), quitTarget: self, quitAction: #selector(quitFromMenu))
+        ), target: self, modeAction: #selector(modeChosen(_:)), quitAction: #selector(quitFromMenu))
     }
 
     // 2026-12-27: ask for the password here, while the app is still running,
@@ -260,18 +306,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 // with the running app without invoking power-management side effects.
 struct MenuState {
     let isOn: Bool
+    let mode: StayAwakeMode
     let onSince: Date?
     let caffeinateRunning: Bool
     let lastError: String?
 }
 
-func buildMenuItems(into menu: NSMenu, state: MenuState, quitTarget: AnyObject? = nil, quitAction: Selector? = nil) {
+func buildMenuItems(into menu: NSMenu, state: MenuState, target: AnyObject? = nil,
+                    modeAction: Selector? = nil, quitAction: Selector? = nil) {
     menu.removeAllItems()
     addMenuLabel("Stay Awake", to: menu, font: .systemFont(ofSize: 12.5, weight: .semibold), color: .labelColor)
     if state.isOn {
         let age = state.onSince.map { " for \(ageText(Int(Date().timeIntervalSince($0))))" } ?? ""
         let caffeinateState = state.caffeinateRunning ? "running" : "NOT running"
-        addMenuLabel("On\(age) · sleep disabled · caffeinate \(caffeinateState) · lock held off",
+        addMenuLabel("On\(age) · sleep disabled · caffeinate \(caffeinateState) · \(state.mode.lockText)",
                      to: menu, font: .systemFont(ofSize: 11.5), color: .systemBlue)
         addMenuLabel("Click the cup to allow sleep again", to: menu,
                      font: .systemFont(ofSize: 11.5), color: .secondaryLabelColor)
@@ -285,8 +333,17 @@ func buildMenuItems(into menu: NSMenu, state: MenuState, quitTarget: AnyObject? 
         addMenuLabel(error, to: menu, font: .systemFont(ofSize: 11.5), color: .systemOrange)
     }
     menu.addItem(.separator())
+    for mode in StayAwakeMode.allCases {
+        let item = NSMenuItem(title: mode.title, action: modeAction, keyEquivalent: "")
+        item.target = target
+        item.tag = mode.rawValue
+        item.state = mode == state.mode ? .on : .off
+        item.toolTip = mode.explanation
+        menu.addItem(item)
+    }
+    menu.addItem(.separator())
     let quit = NSMenuItem(title: "Quit Stay Awake", action: quitAction, keyEquivalent: "q")
-    quit.target = quitTarget
+    quit.target = target
     menu.addItem(quit)
 }
 
@@ -351,23 +408,24 @@ func ageText(_ seconds: Int) -> String {
 // stays above NSApplication setup so the preview cannot affect pmset,
 // caffeinate, timers, or a LaunchAgent.
 func renderScreenshotFixture(to path: String) throws {
-    let size = NSSize(width: 640, height: 270)
+    let size = NSSize(width: 640, height: 360)
     let image = NSImage(size: size)
     NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
     image.lockFocus()
     NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1).setFill()
     NSRect(origin: .zero, size: size).fill()
-    let menuRect = NSRect(x: 24, y: 22, width: 592, height: 190)
+    let menuRect = NSRect(x: 24, y: 22, width: 592, height: 280)
     NSColor(srgbRed: 0.17, green: 0.17, blue: 0.19, alpha: 1).setFill()
     NSBezierPath(roundedRect: menuRect, xRadius: 14, yRadius: 14).fill()
     let caption = NSAttributedString(string: "Sample menu content preview", attributes: [
         .font: NSFont.systemFont(ofSize: 15, weight: .medium),
         .foregroundColor: NSColor.secondaryLabelColor,
     ])
-    caption.draw(at: NSPoint(x: menuRect.minX, y: 240))
+    caption.draw(at: NSPoint(x: menuRect.minX, y: 326))
     let menu = NSMenu()
     buildMenuItems(into: menu, state: MenuState(
         isOn: true,
+        mode: .awakeAndLock,
         onSince: Date().addingTimeInterval(-42 * 60),
         caffeinateRunning: true,
         lastError: nil
@@ -380,7 +438,7 @@ func renderScreenshotFixture(to path: String) throws {
             y -= 32
             continue
         }
-        let title = item.attributedTitle ?? NSAttributedString(string: item.title, attributes: [
+        let title = item.attributedTitle ?? NSAttributedString(string: (item.state == .on ? "✓ " : "") + item.title, attributes: [
             .font: NSFont.menuFont(ofSize: 13), .foregroundColor: NSColor.labelColor,
         ])
         title.draw(in: NSRect(x: menuRect.minX + 34, y: y, width: menuRect.width - 68, height: 28))

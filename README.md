@@ -62,13 +62,24 @@ This clears `SleepDisabled` if it is set (asking for your password if there is n
 
 1. `pmset -a disablesleep 1` prevents clamshell sleep. It is a system-wide setting that stays after the app stops.
 2. `caffeinate -dims -w <app-pid>` prevents idle, display, and disk sleep, and system sleep on AC power, while the app runs.
-3. An IOKit user-activity assertion, refreshed every minute, keeps the idle lock from starting.
+3. An IOKit user-activity assertion, refreshed every minute, keeps the idle lock from starting (not in **Stay awake + lock**).
 
 The app reads `pmset -g` every 30 seconds, after every click, and on wake, and shows that value. To turn the setting off, click the cup, uninstall, or run `sudo pmset -a disablesleep 0`.
 
 **Quit turns it off too.** Without the sudoers rule it asks for your password first; if you cancel, the app still quits and the setting stays on.
 
 While it is on, the session stays unlocked and a closed laptop keeps running, using power and producing heat.
+
+## Stay awake, but locked
+
+Right-click the cup and choose **Stay awake + lock**. The screen locks at once and the Mac keeps running, lid open or closed. After you unlock, closing or opening the lid locks it again, so whoever opens it meets the lock screen. Your choice is remembered: a left click on the cup turns it off, and on again with a lock.
+
+- Terminal sessions, builds and downloads carry on, and SSH still works, so you can use a remote client while the Mac is locked.
+- Anything that needs the visible desktop (screen recording, automation that clicks) waits until you unlock.
+- With an external display, closing the lid locks once and you unlock with your keyboard, Touch ID or Apple Watch.
+- The idle lock follows System Settings in this mode. If yours is set to Never, only the lid locks the Mac.
+
+macOS has no public way to lock the screen, so this uses the private call behind Apple menu > Lock Screen. If the screen does not lock, the menu says so.
 
 ## Build from source
 

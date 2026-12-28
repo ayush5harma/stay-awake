@@ -14,9 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check shell syntax
-        run: for script in build.sh install.sh test/uninstall.sh; do bash -n "$script"; done
+        run: for script in build.sh install.sh test/uninstall.sh; do bash -n "$script"; done && bash -n test/lid-lock.sh
       - name: Run ShellCheck
-        run: brew install shellcheck && shellcheck -S warning -x build.sh install.sh test/uninstall.sh
+        run: brew install shellcheck && shellcheck -S warning -x build.sh install.sh test/uninstall.sh test/lid-lock.sh
       - name: Uninstall leaves an agent another tool manages
         run: bash test/uninstall.sh
       - name: Check the LaunchAgent template and the sudoers example
@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build in a scratch directory
         run: APP_DIR="$RUNNER_TEMP/stay-awake" bash build.sh --force
+      - name: Lid lock rules
+        run: bash test/lid-lock.sh
       - name: Render the documentation fixture without side effects
         run: >-
           "$RUNNER_TEMP/stay-awake/Stay Awake.app/Contents/MacOS/StayAwake"

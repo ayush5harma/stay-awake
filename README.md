@@ -77,7 +77,8 @@ Right-click the cup and choose **Stay awake + lock**. The screen locks at once a
 - Terminal sessions, builds and downloads carry on, and SSH still works, so you can use a remote client while the Mac is locked.
 - Anything that needs the visible desktop (screen recording, automation that clicks) waits until you unlock.
 - With an external display, closing the lid locks once and you unlock with your keyboard, Touch ID or Apple Watch.
-- The idle lock follows System Settings in this mode. If yours is set to Never, only the lid locks the Mac.
+- The idle lock follows System Settings in this mode. If yours is set to Never, only the lid and a lost monitor lock the Mac.
+- With the lid closed, unplugging or switching off the last monitor locks too, after two seconds.
 
 macOS has no public way to lock the screen, so this uses the private call behind Apple menu > Lock Screen. If the screen does not lock, the menu says so.
 
@@ -88,6 +89,7 @@ Under a real lock, software that clicks, types, takes screenshots or drives wind
 **It is weaker than the lock mode.** The desktop is unlocked behind the cover. Use **Stay awake + lock** whenever nothing needs the screen.
 
 - The cover goes up when you choose the mode, click the cup on in it, or move the lid.
+- With the lid closed, losing the last monitor locks the screen for real, after two seconds.
 - Any key or click locks the screen for real; unlock with Touch ID or your password. A bumped keyboard does this too, and software then waits for you.
 - It also locks the screen if it cannot be sure it still covers and blocks: the app or its watcher dies or hangs, a display cannot be covered, the input block is lost, an app turns on secure keyboard entry (a focused password field can), the Mac sleeps or wakes, the user is switched, or the mode or the app is turned off from behind the cover.
 - It needs Accessibility (System Settings > Privacy & Security). Without it the mode does not start. The build is ad-hoc signed, so expect to grant it again after a rebuild.

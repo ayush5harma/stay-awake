@@ -97,7 +97,7 @@ a gap the next covers, and turning it off undoes all three:
 In **Stay awake + lock**, step 2 runs with `-ims`, so the display may sleep,
 and step 3 does not run, so the idle lock follows System Settings. The app
 locks the screen when the mode is chosen or turned on, then listens to
-`IOPMrootDomain` and locks again each time the lid closes or opens. The mode is stored in the app's own preferences (`mode`: 0, 1 or 2).
+`IOPMrootDomain` and locks again each time the lid closes or opens, and when the last monitor goes while the lid is closed. The mode is stored in the app's own preferences (`mode`: 0, 1 or 2).
 
 In **Stay awake + cover**, all three steps run as in the plain mode, and
 `Sources/Cover.swift` adds three things at the same moments the lock mode
@@ -116,6 +116,9 @@ locks:
   silent for five seconds. It keeps trying until the screen is locked, and
   kills an app that has gone silent, whose window would otherwise still be
   there after the unlock.
+
+A lost last monitor with the lid closed locks for real here too: there is no
+screen left to cover.
 
 The cover comes down only once the screen is seen to be locked (or another
 user has the console, where coming back needs the password). If it does not

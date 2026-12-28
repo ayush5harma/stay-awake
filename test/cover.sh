@@ -108,6 +108,7 @@ if let real = NSScreen.screens.first {
 
 check("the cover keeps the display on", StayAwakeMode.awakeAndCover.caffeinateFlags.contains("d"))
 check("its mode is stored as 2", StayAwakeMode(rawValue: 2) == .awakeAndCover)
+check("says it locks when the last monitor goes", StayAwakeMode.awakeAndCover.explanation.contains("last monitor"))
 check("and says it is weaker than lock", StayAwakeMode.awakeAndCover.explanation.contains("Weaker than lock"))
 exit(failures == 0 ? 0 : 1)
 SWIFT

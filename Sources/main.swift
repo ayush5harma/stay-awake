@@ -19,8 +19,8 @@
 //     timer, which only user activity resets. This is the unlocked half.
 //
 // "Stay awake + lock" (2026-12-28) keeps the first, drops the third and the
-// display half of the second (-ims), and locks the screen whenever the lid
-// closes or opens. Work goes on behind a locked screen, and so does SSH; what
+// display half of the second (-ims), and locks the screen when it is chosen and
+// whenever the lid closes or opens. Work goes on behind a locked screen, and so does SSH; what
 // is refused is the person who opens the lid. LidLock.swift has that half.
 //
 // The state lives in pmset's own SleepDisabled flag, never in a copy held
@@ -204,6 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if setSleepDisabled(turningOn) { onSince = turningOn ? Date() : nil }
         // The flag is the truth, whatever the command reported.
         apply(sleepDisabled: readSleepDisabled())
+        if turningOn { lockIfArmed() }
     }
 
     // Choosing a mode in the menu also turns the app on: nobody picks how to
@@ -217,7 +218,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Its flags differ between the modes; apply() starts the new one.
             stopCaffeinate()
         }
-        if isOn { apply(sleepDisabled: readSleepDisabled()) } else { toggle() }
+        if isOn {
+            apply(sleepDisabled: readSleepDisabled())
+            lockIfArmed()
+        } else {
+            toggle()
+        }
+    }
+
+    // Asking for the lock mode locks at once (2026-12-28). Waiting for the lid
+    // looked like a menu item that did nothing on a Mac used with its lid
+    // already closed. The delay lets the menu close first; a relaunch or a
+    // flag set from a terminal goes through poll() and never locks.
+    private func lockIfArmed() {
+        guard lidLock.isArmed else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.lidLock.lock() }
     }
 
     // MARK: Menu bar
@@ -259,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.image = image
         button.appearsDisabled = !isOn
         button.toolTip = isOn && mode == .awakeAndLock
-            ? "Stay Awake: on, and the lid locks the screen — click to allow sleep"
+            ? "Stay Awake: on, locked now and whenever the lid moves — click to allow sleep"
             : isOn
             ? "Stay Awake: on (sleep disabled, caffeinate running, lock held off) — click to allow sleep"
             : "Stay Awake: off — click to stay awake through lid, KVM and idle"

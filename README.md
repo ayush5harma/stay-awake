@@ -72,14 +72,14 @@ While it is on, the session stays unlocked and a closed laptop keeps running, us
 
 ## Stay awake, but locked
 
-Right-click the cup and choose **Stay awake + lock**. The Mac keeps running with the lid closed, and closing or opening the lid locks the screen, so whoever opens it meets the lock screen. Your choice is remembered; a left click still turns the app on and off.
+Right-click the cup and choose **Stay awake + lock**. The screen locks at once and the Mac keeps running, lid open or closed. After you unlock, closing or opening the lid locks it again, so whoever opens it meets the lock screen. Your choice is remembered: a left click on the cup turns it off, and on again with a lock.
 
 - Terminal sessions, builds and downloads carry on, and SSH still works, so you can use a remote client while the Mac is locked.
 - Anything that needs the visible desktop (screen recording, automation that clicks) waits until you unlock.
 - With an external display, closing the lid locks once and you unlock with your keyboard, Touch ID or Apple Watch.
 - The idle lock follows System Settings in this mode. If yours is set to Never, only the lid locks the Mac.
 
-macOS has no public way to lock the screen, so this uses the private call behind Apple menu > Lock Screen. If the lid moves and the screen does not lock, the menu says so.
+macOS has no public way to lock the screen, so this uses the private call behind Apple menu > Lock Screen. If the screen does not lock, the menu says so.
 
 ## Build from source
 

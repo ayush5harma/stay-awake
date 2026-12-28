@@ -25,7 +25,7 @@ enum StayAwakeMode: Int, CaseIterable {
     var explanation: String {
         self == .awake
             ? "The screen stays unlocked, also when the lid is closed and opened again."
-            : "Work keeps running, and closing or opening the lid locks the screen."
+            : "Locks the screen now and whenever the lid closes or opens. Work keeps running."
     }
 
     var lockText: String { self == .awake ? "lock held off" : "lid locks the screen" }
@@ -77,12 +77,12 @@ final class LidLock {
         if moved && isArmed { lock() }
     }
 
-    private func lock() {
+    func lock() {
         guard !isScreenLocked() else { return }
         lockScreen()
         // Checked by effect: neither way of locking reports a refusal.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [report] in
-            report(isScreenLocked() ? nil : "The lid moved but the screen did not lock")
+            report(isScreenLocked() ? nil : "The screen did not lock")
         }
     }
 }

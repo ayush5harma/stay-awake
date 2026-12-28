@@ -96,8 +96,8 @@ a gap the next covers, and turning it off undoes all three:
 
 In **Stay awake + lock**, step 2 runs with `-ims`, so the display may sleep,
 and step 3 does not run, so the idle lock follows System Settings. The app
-then listens to `IOPMrootDomain` and locks the screen each time the lid closes
-or opens. The mode is stored in the app's own preferences (`mode`: 0 or 1).
+locks the screen when the mode is chosen or turned on, then listens to
+`IOPMrootDomain` and locks again each time the lid closes or opens. The mode is stored in the app's own preferences (`mode`: 0 or 1).
 
 The app does not trust its own memory for the state. It reads the
 `SleepDisabled` value out of `pmset -g` every 30 seconds, after every click

@@ -29,12 +29,19 @@ the private `SACLockScreenImmediate` call. A menu quit turns sleep back on only 
 it never shows the administrator dialog. A KeepAlive relaunch preserves the
 system setting and reattaches the process-bound mechanisms.
 
+**Stay awake + cover** keeps the session unlocked and puts a window and an
+event tap (Accessibility) in front of the person. It fails closed: a second
+process of the binary locks the screen if the app dies or hangs, and the cover
+comes down only onto a confirmed lock. It is not a security boundary against
+software, which keeps full use of the session.
+
 ## File map
 
 | Path | Responsibility |
 | --- | --- |
 | `Sources/main.swift` | status item, menu, power state, and safe preview fixture |
-| `Sources/LidLock.swift` | the two modes, and locking the screen when the lid moves |
+| `Sources/LidLock.swift` | the three modes, locking the screen, and acting when the lid moves |
+| `Sources/Cover.swift` | the cover, its input block, its watcher and the demo |
 | `Sources/icon.swift` | generated app icon artwork |
 | `build.sh` | direct Swift build and ad-hoc signing |
 | `install.sh` | app installation and per-user LaunchAgent lifecycle |

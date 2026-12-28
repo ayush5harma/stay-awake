@@ -97,7 +97,72 @@ a gap the next covers, and turning it off undoes all three:
 In **Stay awake + lock**, step 2 runs with `-ims`, so the display may sleep,
 and step 3 does not run, so the idle lock follows System Settings. The app
 locks the screen when the mode is chosen or turned on, then listens to
-`IOPMrootDomain` and locks again each time the lid closes or opens, and when the last monitor goes while the lid is closed. The mode is stored in the app's own preferences (`mode`: 0 or 1).
+`IOPMrootDomain` and locks again each time the lid closes or opens, and when the last monitor goes while the lid is closed. The mode is stored in the app's own preferences (`mode`: 0, 1 or 2).
+
+In **Stay awake + cover**, all three steps run as in the plain mode, and
+`Sources/Cover.swift` adds three things at the same moments the lock mode
+locks:
+
+- A black window at `CGShieldingWindowLevel()` on every display, on all
+  Spaces, ignoring the mouse so that software's clicks reach what is below.
+  It never takes focus. It is skipped only on displays with a known agent
+  vendor id (`0x4153`, AgenticScreens).
+- An event tap where hardware events enter the window server. An event with
+  source process id 0 is from hardware and is dropped; one with a process id
+  is software's and passes. A hardware key or button press asks to get in,
+  which locks the screen.
+- A watcher, a second process of the app (`--cover-watch`), which hears a
+  heartbeat over a pipe and locks the screen when the pipe closes or falls
+  silent for five seconds. It keeps trying until the screen is locked, and
+  kills an app that has gone silent, whose window would otherwise still be
+  there after the unlock.
+
+A lost last monitor with the lid closed locks for real here too: there is no
+screen left to cover.
+
+The cover comes down only once the screen is seen to be locked (or another
+user has the console, where coming back needs the password). If it does not
+lock, the cover and the block stay, and the menu says so. To get out, SSH in
+and kill the app alone, `pkill -9 -f 'MacOS/StayAwake$'`, so that the watcher
+survives to lock the screen; or hold the power button. `pkill -9 StayAwake`
+takes the watcher too and leaves the desktop open.
+
+Measured 2026-12-28 on macOS 27.4:
+
+| Question | Result |
+| --- | --- |
+| Opaque cover, Safari page below | hidden: 4 of 80 timer ticks and 0 frames in 8 s |
+| Window alpha 0.9999 (also 0.999, 0.99999) | visible: 77 ticks and 484 frames, as with no cover |
+| `sharingType = .none` with `screencapture` | the cover is left out |
+| Same with ScreenCaptureKit, window opaque | left out, but black where it was |
+| Same, alpha 0.9999 | left out, the desktop is captured |
+| Source process id of hardware mouse events | 0 (move, button, drag) |
+| Source process id of an event a process creates | that process's, also with the HID system state as source |
+
+### What the cover does not stop
+
+- The power and Touch ID button, the lid, and plugging or unplugging things.
+- If the app stalls, macOS disables its tap and input passes until the app
+  wakes (and locks) or the watcher gives up after five seconds.
+- The pointer itself, and windows another app puts above the shielding level.
+- Secure keyboard entry hides the keyboard from the tap. The cover checks once
+  a second and locks, so up to a second of typing can reach the app behind it.
+- Input that software injects for a person passes, because it carries a process
+  id: Screen Sharing and other remote control, very likely Universal Control
+  and Sidecar, and any utility that re-posts your own keyboard or mouse as its
+  own events.
+- Screen sharing and recording see the desktop. A monitor that is itself fed by
+  screen capture (DisplayLink) may therefore show it too.
+- A newly connected display shows the desktop until its window is up.
+
+Not checked, because it needs the Accessibility grant and the real displays:
+the tap itself end to end; whether software's posted events keep their process
+id on the way through it; keyboard events' process id; Command-Tab, Spotlight,
+Mission Control, trackpad gestures, media keys, force-quit, screenshot
+shortcuts and Control Centre; the cover on a physical display, across Spaces
+and full-screen apps, and on AirPlay or Sidecar displays; and the watcher's
+lock call from its own process (`--cover-watch </dev/null` locks at once, so
+it is the way to try it).
 
 The app does not trust its own memory for the state. It reads the
 `SleepDisabled` value out of `pmset -g` every 30 seconds, after every click
@@ -124,7 +189,7 @@ commands, or reach anything further through this rule.
 
 ## Build from source
 
-`build.sh` compiles `Sources/main.swift` with a single `swiftc` call (there is
+`build.sh` compiles `Sources/` with a single `swiftc` call (there is
 no Xcode project), draws the app icon from `Sources/icon.swift`, and ad-hoc
 signs the bundle.
 
@@ -156,6 +221,8 @@ MIT; see [LICENSE](../LICENSE).
 | Path | What it is |
 | --- | --- |
 | `Sources/main.swift` | the app: the menu-bar item, the three mechanisms, the menu |
+| `Sources/LidLock.swift` | the modes, and acting when the lid moves |
+| `Sources/Cover.swift` | the cover, its input block and its watcher |
 | `Sources/icon.swift` | draws the app icon at build time, so no image file is checked in |
 | `build.sh` | compiles, draws the icon, signs the bundle |
 | `install.sh` | build plus LaunchAgent registration, and `--uninstall` |

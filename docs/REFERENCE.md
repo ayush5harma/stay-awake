@@ -65,7 +65,10 @@ read-only), the script says so and changes nothing.
 - Click it again to turn it off and let the Mac sleep and lock normally.
 - Right-click the cup, or Control-click or Option-click it, for a menu showing
   whether it is on, how long it has been on, the last error if there was one,
-  and Quit.
+  the choice between **Stay awake** and **Stay awake + lock**, and Quit.
+- **Stay awake + lock** keeps the Mac running but locks the screen, and shows
+  a laptop with a lock in place of the cup. [The README](../README.md#stay-awake-but-locked)
+  says when it locks.
 
 Being on is a system setting rather than something the app holds, so it
 survives a reboot, a logout, and the app being killed or crashing. Four things
@@ -124,8 +127,8 @@ commands, or reach anything further through this rule.
 
 ## Build from source
 
-`build.sh` compiles `Sources/main.swift` with a single `swiftc` call (there is
-no Xcode project), draws the app icon from `Sources/icon.swift`, and ad-hoc
+`build.sh` compiles `Sources/main.swift` and `Sources/LidLock.swift` with a
+single `swiftc` call (there is no Xcode project), draws the app icon from `Sources/icon.swift`, and ad-hoc
 signs the bundle.
 
 ```sh
@@ -156,11 +159,13 @@ MIT; see [LICENSE](../LICENSE).
 | Path | What it is |
 | --- | --- |
 | `Sources/main.swift` | the app: the menu-bar item, the three mechanisms, the menu |
+| `Sources/LidLock.swift` | the two modes, and locking the screen in **Stay awake + lock** |
 | `Sources/icon.swift` | draws the app icon at build time, so no image file is checked in |
 | `build.sh` | compiles, draws the icon, signs the bundle |
 | `install.sh` | build plus LaunchAgent registration, and `--uninstall` |
 | `launchd/com.ayushsharma.stay-awake.plist.template` | the LaunchAgent, with `__HOME__` and `__APP__` filled in by `install.sh` |
 | `sudoers/stay-awake.example` | the optional NOPASSWD rule, with installation notes |
+| `test/` | checks for the uninstall path and the lock rules |
 
 ### Troubleshooting
 

@@ -16,15 +16,17 @@ APP_DIR="$scratch" bash build.sh --force
 Run the applicable checks before opening a pull request:
 
 ```sh
-for script in build.sh install.sh; do bash -n "$script"; done
-shellcheck -S warning -x build.sh install.sh
+for script in build.sh install.sh test/uninstall.sh test/lid-lock.sh; do bash -n "$script"; done
+shellcheck -S warning -x build.sh install.sh test/uninstall.sh test/lid-lock.sh
+bash test/uninstall.sh
+bash test/lid-lock.sh
 plutil -lint launchd/*.plist.template
 f=$(mktemp) && sed "s/<username>/$(id -un)/" sudoers/stay-awake.example >"$f" && visudo -cf "$f"
 ```
 
 ShellCheck comes from `brew install shellcheck`. None of these need `sudo`.
 
-The app has no package manager or test framework. A successful scratch build is the compile check. Do not run `install.sh` as part of routine development: it registers a LaunchAgent, and turning the app on changes a system-wide `pmset` setting.
+There is no package manager or test framework. The two scripts in `test/` check the uninstall path (against a throwaway home with stubbed commands) and the lock rules, and a successful scratch build is the compile check. Do not run `install.sh` as part of routine development: it registers a LaunchAgent, and turning the app on changes a system-wide `pmset` setting.
 
 ## Contributions that affect power or authorization
 

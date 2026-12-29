@@ -25,9 +25,11 @@ only the on and off `pmset` invocations documented in `sudoers/`.
 `caffeinate` is tied to the app process, so it exits with that process. The
 IOKit assertion keeps idle locking from occurring while the app is deliberately
 on; in **Stay awake + lock** it is not used, and the lid locks the screen through
-the private `SACLockScreenImmediate` call. A menu quit turns sleep back on only when the sudo rule allows it, because
-it never shows the administrator dialog. A KeepAlive relaunch preserves the
-system setting and reattaches the process-bound mechanisms.
+the private `SACLockScreenImmediate` call. A menu quit turns sleep back on the
+same way a click does, asking for the administrator password when there is no
+sudo rule; if that is cancelled, the app quits and the setting stays on. A
+KeepAlive relaunch preserves the system setting and reattaches the
+process-bound mechanisms.
 
 ## File map
 

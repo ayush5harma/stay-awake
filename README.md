@@ -14,7 +14,7 @@
            deliberate awake time
 ```
 
-<p align="center"><img src="docs/images/menu.png" width="600" alt="A clearly labelled sample menu-content preview showing that sleep is disabled and caffeinate is running."></p>
+<p align="center"><img src="docs/images/menu.png" width="600" alt="A clearly labelled sample menu-content preview showing that sleep is disabled and caffeinate is running, with the Stay awake and Stay awake + lock choices."></p>
 
 Stay Awake is a small macOS menu-bar app that keeps a Mac awake and unlocked during long-running local work, including with the lid closed. Click the cup to turn it on; click it again to restore normal sleep and lock behaviour. Right-click, Control-click, or Option-click it for a menu with the current state, the last error, and Quit.
 
@@ -61,7 +61,7 @@ This clears `SleepDisabled` if it is set (asking for your password if there is n
 ## What turning it on does
 
 1. `pmset -a disablesleep 1` prevents clamshell sleep. It is a system-wide setting that stays after the app stops.
-2. `caffeinate -dims -w <app-pid>` prevents idle, display, and disk sleep, and system sleep on AC power, while the app runs.
+2. `caffeinate -dims -w <app-pid>` prevents idle, display, and disk sleep, and system sleep on AC power, while the app runs. In **Stay awake + lock** it runs with `-ims`, so the display may sleep.
 3. An IOKit user-activity assertion, refreshed every minute, keeps the idle lock from starting (not in **Stay awake + lock**).
 
 The app reads `pmset -g` every 30 seconds, after every click, and on wake, and shows that value. To turn the setting off, click the cup, uninstall, or run `sudo pmset -a disablesleep 0`.
@@ -72,7 +72,7 @@ While it is on, the session stays unlocked and a closed laptop keeps running, us
 
 ## Stay awake, but locked
 
-Right-click the cup and choose **Stay awake + lock**. The screen locks at once and the Mac keeps running, lid open or closed. After you unlock, closing or opening the lid locks it again, so whoever opens it meets the lock screen. Your choice is remembered: a left click on the cup turns it off, and on again with a lock.
+Right-click the cup and choose **Stay awake + lock**. The screen locks at once and the Mac keeps running, lid open or closed. After you unlock, closing or opening the lid locks it again, so whoever opens it meets the lock screen. While it is on in this mode, the menu-bar cup is replaced by a laptop with a lock. Your choice is remembered: a left click on the icon turns it off, and on again with a lock.
 
 - Terminal sessions, builds and downloads carry on, and SSH still works, so you can use a remote client while the Mac is locked.
 - Anything that needs the visible desktop (screen recording, automation that clicks) waits until you unlock.

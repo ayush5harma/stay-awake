@@ -72,7 +72,7 @@ cat >"$INFO_PLIST" <<'PLIST'
        Assets.car, is added below only when actool actually produced one. -->
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleShortVersionString</key><string>1.1</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <!-- Menu-bar only: no Dock tile, no app menu. Matches setActivationPolicy(.accessory). -->
